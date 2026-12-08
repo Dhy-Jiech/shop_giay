@@ -15,15 +15,17 @@ class Order extends Model
             error_log("===== CREATE ORDER START =====");
             error_log("Customer ID: $customerId, User ID: $userId");
 
-            // Tính tổng tiền
+            // Tính tổng tiền và chuẩn hóa giảm giá
             $totalAmount = 0;
             foreach ($items as $item) {
                 $totalAmount += $item['price'] * $item['quantity'];
             }
 
+            $discountAmount = min(max(0, (float) $discountAmount), $totalAmount);
+
             // Tính phí ship (Miễn phí nếu đơn hàng >= 500k)
             $shippingFee = $totalAmount >= 500000 ? 0 : 30000;
-            $finalAmount = ($totalAmount - $discountAmount) + $shippingFee;
+            $finalAmount = max(0, $totalAmount - $discountAmount) + $shippingFee;
 
             // Tạo mã đơn hàng
             $orderCode = 'DO' . time() . rand(100, 999);
@@ -72,8 +74,7 @@ class Order extends Model
             foreach ($items as $item) {
                 $variantId = $item['variant_id'] ?? $this->getDefaultVariantId($item['product_id']);
                 if (!$variantId) {
-                    error_log("No variant found for product: " . $item['product_id']);
-                    continue;
+                    throw new Exception("Không tìm thấy phân loại hợp lệ cho sản phẩm ID: " . $item['product_id']);
                 }
 
                 $itemTotal = $item['price'] * $item['quantity'];
@@ -87,8 +88,14 @@ class Order extends Model
                 ]);
 
                 if (!$detailResult) {
-                    error_log("Order detail insert failed: " . print_r($detailStmt->errorInfo(), true));
+                    throw new Exception("Order detail insert failed: " . print_r($detailStmt->errorInfo(), true));
                 }
+            }
+
+            // Tăng lượt sử dụng mã khuyến mãi ngay trong transaction sau khi tạo đơn thành công
+            if ($promotionId) {
+                $promoStmt = $this->db->prepare("UPDATE promotions SET used_count = used_count + 1 WHERE id = ?");
+                $promoStmt->execute([$promotionId]);
             }
 
             // Thêm lịch sử trạng thái
@@ -156,17 +163,38 @@ class Order extends Model
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$orderId]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($items as &$item) {
+            if (!empty($item['primary_image'])) {
+                if (!preg_match('#^https?://#i', $item['primary_image']) && strpos($item['primary_image'], '/shop_giay/') !== 0) {
+                    $imgUrl = ltrim($item['primary_image'], '/');
+                    if (strpos($imgUrl, 'shop_giay_admin') !== false) {
+                        $item['primary_image'] = '/' . $imgUrl;
+                    } else {
+                        $item['primary_image'] = '/shop_giay_admin/' . $imgUrl;
+                    }
+                }
+            } else {
+                $item['primary_image'] = '/shop_giay/public/images/no-image.png';
+            }
+        }
+
+        return $items;
     }
 
     /**
-     * Lấy đơn hàng theo user
+     * Lấy đơn hàng theo user_id (qua liên kết customers.user_id hoặc orders.user_id)
      */
     public function getByUserId($userId)
     {
-        $sql = "SELECT * FROM orders WHERE customer_id = ? ORDER BY id DESC";
+        $sql = "SELECT DISTINCT o.* 
+                FROM orders o
+                LEFT JOIN customers c ON o.customer_id = c.id
+                WHERE c.user_id = ? OR o.user_id = ?
+                ORDER BY o.id DESC";
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([$userId]);
+        $stmt->execute([$userId, $userId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 

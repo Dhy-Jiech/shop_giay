@@ -131,7 +131,7 @@
         <?php if(isset($data['error'])): ?>
             <div class="alert-error">
                 <i class="fas fa-exclamation-circle" style="margin-right: 8px;"></i>
-                <?= htmlspecialchars($data['error']) ?>
+                <?= nl2br(htmlspecialchars($data['error'])) ?>
             </div>
         <?php endif; ?>
 
@@ -153,13 +153,13 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Số điện thoại</label>
-                    <input type="text" name="phone" class="form-control" placeholder="090 123 4567">
+                    <label class="form-label">Số điện thoại *</label>
+                    <input type="text" name="phone" class="form-control" placeholder="0901234567" required>
                 </div>
 
                 <div class="form-group full-width">
-                    <label class="form-label">Địa chỉ giao hàng</label>
-                    <input type="text" name="address" class="form-control" placeholder="Số nhà, tên đường, quận/huyện...">
+                    <label class="form-label">Địa chỉ giao hàng *</label>
+                    <input type="text" name="address" class="form-control" placeholder="Số nhà, tên đường, quận/huyện..." required>
                 </div>
 
                 <div class="form-group full-width">

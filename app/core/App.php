@@ -10,20 +10,32 @@ class App
     {
         $url = $this->parseUrl();
 
-        // Check if controller exists
-        if (isset($url[0]) && file_exists('app/controllers/' . ucfirst($url[0]) . 'Controller.php')) {
-            $this->controller = ucfirst($url[0]) . 'Controller';
-            unset($url[0]);
+        // Check if controller exists (sanitize to prevent path traversal)
+        if (isset($url[0]) && preg_match('/^[a-zA-Z0-9_]+$/', $url[0])) {
+            $candidate = ucfirst($url[0]) . 'Controller';
+            if (file_exists('app/controllers/' . $candidate . '.php')) {
+                $this->controller = $candidate;
+                unset($url[0]);
+            }
         }
 
         require_once 'app/controllers/' . $this->controller . '.php';
-        $this->controller = new $this->controller;
+        $controllerClass = $this->controller;
+        $this->controller = new $controllerClass;
 
-        // Check if method exists in controller
-        if (isset($url[1])) {
+        // Check if public action method exists directly on the controller (exclude base Controller methods & magic methods)
+        if (isset($url[1]) && preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $url[1])) {
             if (method_exists($this->controller, $url[1])) {
-                $this->method = $url[1];
-                unset($url[1]);
+                $refMethod = new ReflectionMethod($this->controller, $url[1]);
+                if (
+                    $refMethod->isPublic() &&
+                    !$refMethod->isConstructor() &&
+                    strpos($url[1], '__') !== 0 &&
+                    $refMethod->getDeclaringClass()->getName() === $controllerClass
+                ) {
+                    $this->method = $url[1];
+                    unset($url[1]);
+                }
             }
         }
 
@@ -36,8 +48,9 @@ class App
 
     public function parseUrl()
     {
-        if (isset($_GET['url'])) {
+        if (isset($_GET['url']) && $_GET['url'] !== '') {
             return explode('/', filter_var(rtrim($_GET['url'], '/'), FILTER_SANITIZE_URL));
         }
+        return [];
     }
 }

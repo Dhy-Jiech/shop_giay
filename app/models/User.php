@@ -12,6 +12,16 @@ class User extends Model
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function findByEmail($email)
+    {
+        if (empty($email)) {
+            return false;
+        }
+        $stmt = $this->db->prepare("SELECT * FROM {$this->table} WHERE email = ?");
+        $stmt->execute([$email]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
     public function findById($id)
     {
         $stmt = $this->db->prepare("SELECT * FROM {$this->table} WHERE id = ?");
@@ -52,13 +62,42 @@ class User extends Model
 
     public function updateProfile($id, $data)
     {
-        $stmt = $this->db->prepare("UPDATE users SET full_name = ?, email = ?, phone = ? WHERE id = ?");
-        return $stmt->execute([
-            $data['full_name'],
-            $data['email'],
-            $data['phone'],
-            $id
-        ]);
+        $email = isset($data['email']) && trim($data['email']) !== '' ? trim($data['email']) : null;
+        $phone = isset($data['phone']) && trim($data['phone']) !== '' ? trim($data['phone']) : null;
+
+        try {
+            // Check if address column exists in users table
+            $colCheck = $this->db->query("SHOW COLUMNS FROM {$this->table} LIKE 'address'");
+            $hasAddress = $colCheck && $colCheck->rowCount() > 0;
+
+            if ($hasAddress && array_key_exists('address', $data)) {
+                $stmt = $this->db->prepare("UPDATE users SET full_name = ?, email = ?, phone = ?, address = ? WHERE id = ?");
+                return $stmt->execute([
+                    $data['full_name'],
+                    $email,
+                    $phone,
+                    $data['address'],
+                    $id
+                ]);
+            }
+
+            $stmt = $this->db->prepare("UPDATE users SET full_name = ?, email = ?, phone = ? WHERE id = ?");
+            return $stmt->execute([
+                $data['full_name'],
+                $email,
+                $phone,
+                $id
+            ]);
+        } catch (PDOException $e) {
+            error_log("User::updateProfile error: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function updatePassword($id, $hashedPassword)
+    {
+        $stmt = $this->db->prepare("UPDATE {$this->table} SET password = ? WHERE id = ?");
+        return $stmt->execute([$hashedPassword, $id]);
     }
 
     public function delete($id)

@@ -96,8 +96,7 @@ CREATE TABLE products (
     views INT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (category_id) REFERENCES categories(id),
-    
+    FOREIGN KEY (category_id) REFERENCES categories(id)
 );
 
 CREATE TABLE product_variants (
@@ -152,7 +151,7 @@ CREATE TABLE orders (
     total_amount DECIMAL(15,2) NOT NULL,
     discount_amount DECIMAL(15,2) DEFAULT 0,
     final_amount DECIMAL(15,2) NOT NULL,
-    payment_method ENUM('COD', 'Bank Transfer', 'Credit Card') DEFAULT 'COD',
+    payment_method ENUM('COD', 'Bank Transfer', 'Credit Card', 'QR') DEFAULT 'COD',
     payment_status ENUM('Pending', 'Paid', 'Failed', 'Refunded') DEFAULT 'Pending',
     order_status ENUM('Pending', 'Confirmed', 'Shipping', 'Completed', 'Cancelled') DEFAULT 'Pending',
     shipping_address TEXT NOT NULL,
@@ -191,16 +190,6 @@ CREATE TABLE order_status_history (
 -- ==========================================
 -- 7. QUẢN LÝ KHO (INVENTORY/RECEIPTS)
 -- ==========================================
-CREATE TABLE suppliers (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    contact_name VARCHAR(100),
-    phone VARCHAR(20),
-    email VARCHAR(100),
-    address TEXT,
-    status BOOLEAN DEFAULT TRUE
-);
-
 CREATE TABLE inventory_receipts (
     id INT AUTO_INCREMENT PRIMARY KEY,
     supplier_id INT NOT NULL,
@@ -316,7 +305,8 @@ DELIMITER ;
 INSERT INTO roles (name, description) VALUES 
 ('Admin', 'Toàn quyền hệ thống'),
 ('Sales', 'Nhân viên bán hàng, xử lý đơn'),
-('Warehouse', 'Nhân viên kho');
+('Warehouse', 'Nhân viên kho'),
+('Customer', 'Khách Hàng');
 
 INSERT INTO users (role_id, username, password, full_name, is_active) VALUES 
 (1, 'admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Administrator', 1); -- pass: password
@@ -330,14 +320,56 @@ INSERT INTO customer_tiers (name, min_spent, discount_percent) VALUES
 ALTER TABLE `customers` 
     -- Đặt mặc định tier_id là 1
     MODIFY COLUMN `tier_id` int DEFAULT 1,
+    -- Thêm cột user_id liên kết với users
+    ADD COLUMN `user_id` int NULL AFTER `tier_id`,
     -- Thêm cột username (duy nhất để đăng nhập)
-    ADD COLUMN `username` varchar(50) UNIQUE AFTER `tier_id`,
+    ADD COLUMN `username` varchar(50) UNIQUE AFTER `user_id`,
     -- Đảm bảo cột password tồn tại và có độ dài phù hợp cho mã hóa (VD: Bcrypt)
-    MODIFY COLUMN `password` varchar(255) NOT NULL;
+    MODIFY COLUMN `password` varchar(255) NOT NULL,
+    ADD CONSTRAINT `fk_customers_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
--- Cập nhật lại các ràng buộc khóa ngoại nếu cần đảm bảo tính nhất quán
-ALTER TABLE `customers`
-    DROP FOREIGN KEY `customers_ibfk_1`;
+CREATE TABLE IF NOT EXISTS collections (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    slug VARCHAR(100) UNIQUE NOT NULL,
+    description TEXT,
+    banner_image VARCHAR(255),
+    start_date DATE,
+    end_date DATE,
+    status BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 
-ALTER TABLE `customers`
-    ADD CONSTRAINT `customers_ibfk_1` FOREIGN KEY (`tier_id`) REFERENCES `customer_tiers` (`id`) ON DELETE SET DEFAULT;
+ALTER TABLE products ADD COLUMN collection_id INT NULL AFTER category_id;
+ALTER TABLE products ADD FOREIGN KEY (collection_id) REFERENCES collections(id);
+
+CREATE TABLE IF NOT EXISTS product_reviews (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    product_id INT NOT NULL,
+    customer_id INT NOT NULL,
+    rating INT NOT NULL CHECK (rating >= 1 AND rating <= 5),
+    comment TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+    FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS carts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NULL,
+    session_id VARCHAR(100) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS cart_items (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    cart_id INT NOT NULL,
+    product_id INT NOT NULL,
+    variant_id INT NOT NULL,
+    quantity INT NOT NULL DEFAULT 1,
+    FOREIGN KEY (cart_id) REFERENCES carts(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+    FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
+);

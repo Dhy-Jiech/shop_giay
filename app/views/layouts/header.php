@@ -25,7 +25,7 @@
                 </div>
                 <div class="top-bar-right">
                     <?php if(isset($_SESSION['user_id']) || isset($_SESSION['customer_id'])): ?>
-                        <span><i class="fas fa-user"></i> Xin chào, <?= $_SESSION['full_name'] ?? $_SESSION['customer_name'] ?? 'User' ?></span>
+                        <span><i class="fas fa-user"></i> Xin chào, <?= htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['customer_name'] ?? 'User') ?></span>
                         <a href="/shop_giay/auth/logout"><i class="fas fa-sign-out-alt"></i> Đăng xuất</a>
                     <?php else: ?>
                         <a href="/shop_giay/auth/login"><i class="fas fa-sign-in-alt"></i> Đăng nhập</a>
@@ -66,7 +66,17 @@
                         <div class="icon-wrapper">
                             <i class="fas fa-shopping-bag"></i>
                             <?php 
-                            $cart_count = isset($_SESSION['cart']) ? count($_SESSION['cart']) : 0;
+                            $cart_count = 0;
+                            try {
+                                if (!class_exists('Cart')) {
+                                    require_once 'app/models/Cart.php';
+                                }
+                                $headerCartModel = new Cart();
+                                $headerCartId = $headerCartModel->getOrCreateCart($_SESSION['user_id'] ?? null, session_id());
+                                $cart_count = $headerCartModel->getItemCount($headerCartId);
+                            } catch (Throwable $e) {
+                                $cart_count = 0;
+                            }
                             if($cart_count > 0): 
                             ?>
                                 <span class="cart-count"><?= $cart_count ?></span>
@@ -112,7 +122,7 @@
     <nav class="nav-menu">
         <div class="container">
             <ul class="nav-list">
-                <li class="nav-item <?= basename($_SERVER['REQUEST_URI']) == 'home' || $_SERVER['REQUEST_URI'] == '/shop_giay/' ? 'active' : '' ?>">
+                <li class="nav-item <?= (strpos($_SERVER['REQUEST_URI'], '/home/index') !== false || $_SERVER['REQUEST_URI'] == '/shop_giay/' || $_SERVER['REQUEST_URI'] == '/shop_giay') ? 'active' : '' ?>">
                     <a href="/shop_giay/home/index"><i class="fas fa-home"></i> Trang chủ</a>
                 </li>
                 <li class="nav-item <?= strpos($_SERVER['REQUEST_URI'], 'product') !== false ? 'active' : '' ?>">
@@ -164,7 +174,7 @@
                 <li class="nav-item <?= strpos($_SERVER['REQUEST_URI'], 'about') !== false ? 'active' : '' ?>">
                     <a href="/shop_giay/home/about"><i class="fas fa-info-circle"></i> Về Đớ</a>
                 </li>
-                <li class="nav-item <?= strpos($_SERVER['REQUEST_URI'], 'tracking') !== false ? 'active' : '' ?>">
+                <li class="nav-item <?= (strpos($_SERVER['REQUEST_URI'], 'order/history') !== false || strpos($_SERVER['REQUEST_URI'], 'order/tracking') !== false) ? 'active' : '' ?>">
                     <a href="/shop_giay/order/history"><i class="fas fa-map-marker-alt"></i> Theo dõi đơn hàng</a>
                 </li>
                 <li class="nav-item">

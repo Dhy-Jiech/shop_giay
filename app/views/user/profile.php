@@ -193,19 +193,27 @@
                                         <tr>
                                             <td><strong>#<?= htmlspecialchars($order['order_code']) ?></strong></td>
                                             <td class="text-muted"><?= date('d/m/Y', strtotime($order['created_at'])) ?></td>
-                                            <td style="font-weight: 600;"><?= number_format($order['total_amount'], 0, ',', '.') ?>đ</td>
+                                            <td style="font-weight: 600;"><?= number_format($order['final_amount'] ?? $order['total_amount'] ?? 0, 0, ',', '.') ?>đ</td>
                                             <td>
                                                 <?php 
+                                                    $orderStatus = $order['order_status'] ?? 'Pending';
+                                                    $statusLabels = [
+                                                        'Pending' => 'Chờ xác nhận',
+                                                        'Confirmed' => 'Đã xác nhận',
+                                                        'Shipping' => 'Đang giao hàng',
+                                                        'Completed' => 'Hoàn thành',
+                                                        'Cancelled' => 'Đã hủy'
+                                                    ];
                                                     $statusClass = 'status-pending';
-                                                    if ($order['status'] == 'Hoàn thành') $statusClass = 'status-completed';
-                                                    if ($order['status'] == 'Đã hủy') $statusClass = 'status-cancelled';
+                                                    if ($orderStatus === 'Completed') $statusClass = 'status-completed';
+                                                    if ($orderStatus === 'Cancelled') $statusClass = 'status-cancelled';
                                                 ?>
                                                 <span class="status-badge <?= $statusClass ?>">
-                                                    <?= htmlspecialchars($order['status']) ?>
+                                                    <?= htmlspecialchars($statusLabels[$orderStatus] ?? $orderStatus) ?>
                                                 </span>
                                             </td>
                                             <td class="text-end">
-                                                <a href="/shop_giay/order/tracking/<?= htmlspecialchars($order['order_code']) ?>" class="btn-detail">Chi tiết</a>
+                                                <a href="/shop_giay/order/detail/<?= htmlspecialchars($order['order_code']) ?>" class="btn-detail">Chi tiết</a>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>

@@ -319,7 +319,7 @@ body {
 // Đảm bảo các key tồn tại
 $productName = $product['name'] ?? 'Sản phẩm';
 $productSlug = $product['slug'] ?? 'san-pham-' . ($product['id'] ?? '');
-$productImage = $product['primary_image'] ?? '/public/images/no-image.png';
+$productImage = $product['primary_image'] ?? '/shop_giay/public/images/no-image.png';
 $productId = $product['id'] ?? 0;
 $collectionName = $product['collection_name'] ?? 'BST Mới';
 $variants = $variants ?? [];
@@ -393,9 +393,15 @@ $variants = $variants ?? [];
                                 <p class="text-danger">Sản phẩm hiện không có phân loại</p>
                             <?php else: ?>
                                 <div class="variant-options">
-                                    <?php foreach ($variants as $variant): 
+                                    <?php 
+                                    $hasCheckedDefault = false;
+                                    foreach ($variants as $variant): 
                                         $isOutOfStock = ($variant['stock_quantity'] ?? 0) <= 0;
-                                        $isChecked = !isset($_POST['variant_id']) && $variant === reset($variants);
+                                        $isChecked = false;
+                                        if (!$isOutOfStock && !isset($_POST['variant_id']) && !$hasCheckedDefault) {
+                                            $isChecked = true;
+                                            $hasCheckedDefault = true;
+                                        }
                                     ?>
                                         <label class="variant-item <?= $isOutOfStock ? 'out-of-stock' : '' ?>">
                                             <input type="radio" 

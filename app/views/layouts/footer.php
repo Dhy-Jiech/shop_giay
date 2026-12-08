@@ -1,3 +1,5 @@
+</main>
+
 <footer class="footer">
     <div class="container">
         <div class="footer-content">
@@ -71,8 +73,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const message = chatInput.value.trim();
         if(!message) return;
 
-        // 1. Hiển thị tin nhắn của người dùng
-        chatContent.innerHTML += `<div style="background: #d32f2f; color: white; padding: 10px; border-radius: 10px; align-self: flex-end; max-width: 85%;">${message}</div>`;
+        // 1. Hiển thị tin nhắn của người dùng (dùng textContent chống XSS)
+        const userBubble = document.createElement('div');
+        userBubble.style.cssText = 'background: #d32f2f; color: white; padding: 10px; border-radius: 10px; align-self: flex-end; max-width: 85%;';
+        userBubble.textContent = message;
+        chatContent.appendChild(userBubble);
         chatInput.value = '';
         chatContent.scrollTop = chatContent.scrollHeight;
 
@@ -83,8 +88,8 @@ document.addEventListener('DOMContentLoaded', function() {
         chatContent.appendChild(loading);
 
         try {
-            // 3. Gọi đến Controller qua index.php?url=ai/chat
-            const response = await fetch('index.php?url=ai/chat', { 
+            // 3. Gọi đến Controller qua đường dẫn tuyệt đối để hoạt động trên mọi trang con
+            const response = await fetch('/shop_giay/ai/chat', { 
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ message: message })
@@ -133,3 +138,6 @@ chatInput.onkeypress = (e) => { if(e.key === 'Enter') handleChat(); };
     .social-links { justify-content: center; }
 }
 </style>
+
+</body>
+</html>

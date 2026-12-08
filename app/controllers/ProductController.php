@@ -21,8 +21,8 @@ class ProductController extends Controller
         $collectionSlug = $_GET['collection'] ?? null;
         $categoryId = $_GET['category'] ?? null;
         $gender = $_GET['gender'] ?? null;
-        $minPrice = $_GET['min_price'] ?? null;
-        $maxPrice = $_GET['max_price'] ?? null;
+        $minPrice = (isset($_GET['min_price']) && $_GET['min_price'] !== '') ? $_GET['min_price'] : null;
+        $maxPrice = (isset($_GET['max_price']) && $_GET['max_price'] !== '') ? $_GET['max_price'] : null;
         $size = $_GET['size'] ?? null;
 
         $title = 'Tất cả sản phẩm';
@@ -30,15 +30,21 @@ class ProductController extends Controller
         // Xử lý tìm kiếm hoặc lọc (Dùng $this->productModel)
         if ($query) {
             $products = $this->productModel->search($query);
-            $title = 'Tìm kiếm: ' . htmlspecialchars($query);
-        } else if ($collectionSlug || $categoryId || $gender || $minPrice || $maxPrice || $size) {
+            $title = 'Tìm kiếm: ' . $query;
+        } else if ($collectionSlug || $categoryId || $gender || $minPrice !== null || $maxPrice !== null || $size) {
             $products = $this->productModel->filter($categoryId, $gender, $collectionSlug, $minPrice, $maxPrice, $size);
 
             if ($collectionSlug) {
                 $col = $this->collectionModel->getBySlug($collectionSlug);
                 $title = $col ? $col['name'] : 'Bộ sưu tập';
             } elseif ($gender) {
-                $title = ($gender == 'Men') ? 'Giày Nam' : 'Giày Nữ';
+                $genderLabels = [
+                    'Men' => 'Giày Nam',
+                    'Women' => 'Giày Nữ',
+                    'Unisex' => 'Giày Unisex',
+                    'Kids' => 'Giày Trẻ Em'
+                ];
+                $title = $genderLabels[$gender] ?? 'Danh mục sản phẩm';
             } else {
                 $title = 'Danh mục sản phẩm';
             }
@@ -85,42 +91,65 @@ class ProductController extends Controller
     public function addReview()
     {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+            $redirectBack = !empty($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : '/shop_giay/product/index';
+
             if (!isset($_SESSION['customer_id'])) {
-                die("Bạn phải đăng nhập để đánh giá.");
+                $_SESSION['error'] = 'Bạn phải đăng nhập để đánh giá.';
+                $this->redirect('auth/login');
+                return;
             }
 
-            $productId = $_POST['product_id'];
-            $customerId = $_SESSION['customer_id'];
+            $productId = (int) ($_POST['product_id'] ?? 0);
+            $customerId = (int) $_SESSION['customer_id'];
+            $rating = (int) ($_POST['rating'] ?? 0);
+            $comment = trim($_POST['comment'] ?? '');
+
+            if ($productId <= 0 || $rating < 1 || $rating > 5 || $comment === '') {
+                $_SESSION['error'] = 'Vui lòng chọn số sao hợp lệ (1-5) và nhập nội dung đánh giá.';
+                header('Location: ' . $redirectBack);
+                exit();
+            }
 
             // Kiểm tra xem khách hàng đã mua sản phẩm chưa
             if (!$this->productModel->hasCustomerPurchasedProduct($customerId, $productId)) {
-                die("Chỉ khách hàng đã mua sản phẩm mới có thể đánh giá.");
+                $_SESSION['error'] = 'Chỉ khách hàng đã mua sản phẩm mới có thể đánh giá.';
+                header('Location: ' . $redirectBack);
+                exit();
             }
 
-            // 2. Kiểm tra đã đánh giá chưa
+            // Kiểm tra đã đánh giá chưa
             if ($this->productModel->hasCustomerReviewedProduct($customerId, $productId)) {
-                die("Bạn đã đánh giá sản phẩm này rồi.");
+                $_SESSION['error'] = 'Bạn đã đánh giá sản phẩm này rồi.';
+                header('Location: ' . $redirectBack);
+                exit();
             }
 
             $data = [
                 'product_id' => $productId,
                 'customer_id' => $customerId,
-                'rating' => (int) $_POST['rating'],
-                'comment' => htmlspecialchars($_POST['comment'])
+                'rating' => $rating,
+                'comment' => $comment
             ];
 
-            // Gọi model thông qua $this->productModel
             if ($this->productModel->addReview($data)) {
-                header('Location: ' . $_SERVER['HTTP_REFERER']);
-                exit();
+                $_SESSION['success'] = 'Cảm ơn bạn đã gửi đánh giá!';
             } else {
-                echo "Lỗi không thể gửi đánh giá!";
+                $_SESSION['error'] = 'Lỗi không thể gửi đánh giá! Vui lòng thử lại.';
             }
+
+            header('Location: ' . $redirectBack);
+            exit();
         }
+
+        $this->redirect('product/index');
     }
 
-    public function detail($slug)
+    public function detail($slug = '')
     {
+        if (empty($slug)) {
+            $this->redirect('product/index');
+            return;
+        }
         // Tìm sản phẩm bằng Slug
         $product = $this->productModel->findBySlug($slug);
 

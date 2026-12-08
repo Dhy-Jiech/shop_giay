@@ -12,9 +12,27 @@ class AuthController extends Controller
             $user = $userModel->findByUsername($username);
 
             if ($user && password_verify($password, $user['password'])) {
+                if (isset($user['is_active']) && !$user['is_active']) {
+                    $this->view('auth/login', [
+                        'error' => 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.',
+                        'title' => 'Đăng nhập - Đớ Store'
+                    ]);
+                    return;
+                }
+
+                $oldSessionId = session_id();
+                session_regenerate_id(true);
+
                 $_SESSION['user_id'] = $user['id'];
                 $_SESSION['username'] = $user['username'];
                 $_SESSION['full_name'] = $user['full_name'];
+                $_SESSION['role_id'] = $user['role_id'] ?? null;
+
+                // Gộp giỏ hàng khách (nếu có) vào tài khoản vừa đăng nhập
+                $cartModel = $this->model('Cart');
+                if ($cartModel) {
+                    $cartModel->mergeGuestCart($oldSessionId, $user['id']);
+                }
 
                 // Lưu customer_id vào session nếu có
                 $customerModel = $this->model('Customer');
@@ -86,12 +104,12 @@ class AuthController extends Controller
             $customerModel = $this->model('Customer');
 
             $data = [
-                'username' => trim($_POST['username']),
-                'password' => $_POST['password'],
-                'full_name' => trim($_POST['full_name']),
-                'email' => trim($_POST['email']),
-                'phone' => trim($_POST['phone']),
-                'address' => trim($_POST['address'])
+                'username' => trim($_POST['username'] ?? ''),
+                'password' => $_POST['password'] ?? '',
+                'full_name' => trim($_POST['full_name'] ?? ''),
+                'email' => trim($_POST['email'] ?? ''),
+                'phone' => trim($_POST['phone'] ?? ''),
+                'address' => trim($_POST['address'] ?? '')
             ];
 
             // Basic Validation
@@ -108,35 +126,47 @@ class AuthController extends Controller
             if (empty($data['full_name'])) {
                 $errors[] = 'Vui lòng nhập họ tên.';
             }
+            if (!empty($data['email']) && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+                $errors[] = 'Email không hợp lệ.';
+            }
             if (empty($data['phone'])) {
                 $errors[] = 'Vui lòng nhập số điện thoại.';
+            }
+            elseif (!preg_match('/^[0-9]{9,11}$/', preg_replace('/\s+/', '', $data['phone']))) {
+                $errors[] = 'Số điện thoại không hợp lệ (9-11 chữ số).';
             }
             if (empty($data['address'])) {
                 $errors[] = 'Vui lòng nhập địa chỉ.';
             }
 
             if (!empty($errors)) {
-                $this->view('auth/register', ['error' => implode('<br>', $errors)]);
+                $this->view('auth/register', [
+                    'error' => implode("\n", $errors),
+                    'title' => 'Đăng ký - Đớ Store'
+                ]);
                 return;
             }
 
+            // Chuẩn hóa giá trị rỗng thành null để tránh lỗi UNIQUE '' trong MySQL
+            $data['email'] = $data['email'] !== '' ? $data['email'] : null;
+            $data['phone'] = preg_replace('/\s+/', '', $data['phone']);
+
             // Kiểm tra username trong bảng users
             if ($userModel->findByUsername($data['username'])) {
-                $this->view('auth/register', ['error' => 'Tên đăng nhập đã tồn tại.']);
+                $this->view('auth/register', ['error' => 'Tên đăng nhập đã tồn tại.', 'title' => 'Đăng ký - Đớ Store']);
                 return;
             }
 
             // Kiểm tra username trong bảng customers
             if ($customerModel->findByUsername($data['username'])) {
-                $this->view('auth/register', ['error' => 'Tên đăng nhập đã tồn tại trong hệ thống khách hàng.']);
+                $this->view('auth/register', ['error' => 'Tên đăng nhập đã tồn tại trong hệ thống khách hàng.', 'title' => 'Đăng ký - Đớ Store']);
                 return;
             }
 
-            // Kiểm tra email nếu có
+            // Kiểm tra email nếu có (cả users và customers)
             if (!empty($data['email'])) {
-                $existingCustomer = $customerModel->findByEmail($data['email']);
-                if ($existingCustomer) {
-                    $this->view('auth/register', ['error' => 'Email đã được sử dụng.']);
+                if ($userModel->findByEmail($data['email']) || $customerModel->findByEmail($data['email'])) {
+                    $this->view('auth/register', ['error' => 'Email đã được sử dụng.', 'title' => 'Đăng ký - Đớ Store']);
                     return;
                 }
             }
@@ -145,7 +175,7 @@ class AuthController extends Controller
             if (!empty($data['phone'])) {
                 $existingPhone = $customerModel->findByPhone($data['phone']);
                 if ($existingPhone) {
-                    $this->view('auth/register', ['error' => 'Số điện thoại đã được sử dụng.']);
+                    $this->view('auth/register', ['error' => 'Số điện thoại đã được sử dụng.', 'title' => 'Đăng ký - Đớ Store']);
                     return;
                 }
             }
@@ -155,28 +185,21 @@ class AuthController extends Controller
             $data['password'] = $hashedPassword;
 
             try {
-                // KHÔNG DÙNG TRANSACTION - VÌ MyISAM không hỗ trợ
                 // Tạo user trước
                 $userId = $userModel->create($data);
 
                 if (!$userId) {
                     throw new Exception("Không thể tạo tài khoản người dùng.");
                 }
-                usleep(100000);
                 $checkUser = $userModel->findById($userId);
-                error_log("AuthController::register - checkUser: " . ($checkUser ? 'FOUND' : 'NOT FOUND'));
                 if (!$checkUser) {
-    // Thử tìm bằng username
-                $checkUser = $userModel->findByUsername($data['username']);
-                error_log("AuthController::register - findByUsername: " . ($checkUser ? 'FOUND' : 'NOT FOUND'));
-                
-                if ($checkUser) {
-                    $userId = $checkUser['id'];
-                    error_log("AuthController::register - using userId from username: " . $userId);
-                } else {
-                    throw new Exception("User vừa tạo không tồn tại.");
+                    $checkUser = $userModel->findByUsername($data['username']);
+                    if ($checkUser) {
+                        $userId = $checkUser['id'];
+                    } else {
+                        throw new Exception("User vừa tạo không tồn tại.");
+                    }
                 }
-            }
                             // Tạo customer với cùng username và thông tin, kèm user_id
                 $customerData = [
                     'username' => $data['username'],
@@ -197,10 +220,18 @@ class AuthController extends Controller
                 }
 
                 // Auto-login after registration
+                $oldSessionId = session_id();
+                session_regenerate_id(true);
                 $_SESSION['user_id'] = $userId;
                 $_SESSION['customer_id'] = $customerId;
                 $_SESSION['username'] = $data['username'];
                 $_SESSION['full_name'] = $data['full_name'];
+                $_SESSION['role_id'] = 4;
+
+                $cartModel = $this->model('Cart');
+                if ($cartModel) {
+                    $cartModel->mergeGuestCart($oldSessionId, $userId);
+                }
 
                 // Redirect to intended page or home
                 if (isset($_SESSION['redirect_after_login'])) {
@@ -228,6 +259,7 @@ class AuthController extends Controller
 
     public function logout()
     {
+        $_SESSION = [];
         session_destroy();
         $this->redirect('home/index');
     }

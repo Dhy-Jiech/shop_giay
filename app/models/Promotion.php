@@ -78,7 +78,7 @@ class Promotion extends Model
             }
         }
         else {
-            $discount = $promo['discount_value'];
+            $discount = min((float) $promo['discount_value'], (float) $total);
         }
 
         return [
@@ -107,7 +107,7 @@ class Promotion extends Model
             id INT AUTO_INCREMENT PRIMARY KEY,
             code VARCHAR(50) UNIQUE NOT NULL,
             name VARCHAR(255) NOT NULL,
-            discount_type ENUM('Percent', 'Fixed') NOT NULL,
+            discount_type ENUM('Percent', 'Fixed Amount') NOT NULL,
             discount_value DECIMAL(10,2) NOT NULL,
             min_order_value DECIMAL(15,2) DEFAULT 0,
             max_discount_amount DECIMAL(15,2) DEFAULT NULL,

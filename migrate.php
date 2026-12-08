@@ -47,10 +47,18 @@ try {
         id INT AUTO_INCREMENT PRIMARY KEY,
         cart_id INT NOT NULL,
         product_id INT NOT NULL,
+        variant_id INT NOT NULL,
         quantity INT NOT NULL DEFAULT 1,
         FOREIGN KEY (cart_id) REFERENCES carts(id) ON DELETE CASCADE,
-        FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+        FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+        FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
     )");
+
+    // Ensure variant_id exists on cart_items for older databases
+    $stmt = $db->query("SHOW COLUMNS FROM cart_items LIKE 'variant_id'");
+    if ($stmt->rowCount() == 0) {
+        $db->exec("ALTER TABLE cart_items ADD COLUMN variant_id INT NOT NULL AFTER product_id");
+    }
 
     // 4. Update orders structure to match Order.php logic if needed, or update Order.php
     // Order.php inserts into order_items, but schema has order_details.

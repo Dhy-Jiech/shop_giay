@@ -544,13 +544,13 @@
                         </thead>
                         <tbody>
                             <?php foreach ($data['items'] as $item): ?>
-                                <tr class="cart-item-row">
+                                <tr class="cart-item-row" data-item-id="<?= $item['id'] ?>">
                                     <td data-label="Sản phẩm">
                                         <div class="product-box">
                                             <div class="product-img-wrapper">
                                                 <?php
-                                                $imagePath = $item['primary_image'] ?? '/public/images/no-image.png';
-                                                if (strpos($imagePath, '/shop_giay_admin') === false && strpos($imagePath, 'http') === false) {
+                                                $imagePath = $item['primary_image'] ?? '/shop_giay/public/images/no-image.png';
+                                                if (strpos($imagePath, '/shop_giay_admin') === false && strpos($imagePath, '/shop_giay/') === false && strpos($imagePath, 'http') === false) {
                                                     $cleanPath = ltrim($imagePath, '/');
                                                     if (strpos($cleanPath, 'shop_giay_admin') !== false) {
                                                         $imagePath = '/' . $cleanPath;
@@ -586,14 +586,15 @@
                                     <td data-label="Số lượng">
                                         <div class="quantity-control">
                                             <form action="/shop_giay/cart/update" method="POST" class="quantity-wrapper"
-                                                id="update-form-<?= $item['product_id'] ?>">
+                                                id="update-form-<?= $item['id'] ?>">
+                                                <input type="hidden" name="item_id" value="<?= $item['id'] ?>">
                                                 <input type="hidden" name="product_id" value="<?= $item['product_id'] ?>">
                                                 <button type="button" class="qty-btn"
-                                                    onclick="updateQuantity(<?= $item['product_id'] ?>, -1)">−</button>
+                                                    onclick="updateQuantity(<?= $item['id'] ?>, -1)">−</button>
                                                 <input type="number" name="quantity" value="<?= $item['quantity'] ?>" min="1"
-                                                    class="qty-input" readonly id="qty-<?= $item['product_id'] ?>">
+                                                    class="qty-input" readonly id="qty-<?= $item['id'] ?>">
                                                 <button type="button" class="qty-btn"
-                                                    onclick="updateQuantity(<?= $item['product_id'] ?>, 1)">+</button>
+                                                    onclick="updateQuantity(<?= $item['id'] ?>, 1)">+</button>
                                             </form>
                                         </div>
                                     </td>
@@ -603,7 +604,7 @@
                                     </td>
                                     <td>
                                         <a href="javascript:void(0)" class="btn-remove"
-                                            onclick="removeItem(<?= $item['product_id'] ?>)">
+                                            onclick="removeItem(<?= $item['id'] ?>)">
                                             <i class="fas fa-times"></i>
                                         </a>
                                     </td>
@@ -623,26 +624,27 @@
 
                         <div class="summary-row">
                             <span>Tạm tính:</span>
-                            <span><?= number_format($data['total'], 0, ',', '.') ?>đ</span>
+                            <span id="cartSubtotal"><?= number_format($data['total'], 0, ',', '.') ?>đ</span>
                         </div>
 
                         <div class="summary-row">
                             <span>Phí vận chuyển:</span>
-                            <span class="text-success">Miễn phí</span>
+                            <span id="cartShipping" class="<?= $data['total'] >= 500000 ? 'text-success' : '' ?>">
+                                <?= $data['total'] >= 500000 ? 'Miễn phí' : '30.000đ' ?>
+                            </span>
                         </div>
 
-                        <?php if (isset($data['discount']) && $data['discount'] > 0): ?>
-                            <div class="summary-row" style="color: #10b981;">
-                                <span>Giảm giá:</span>
-                                <span>-<?= number_format($data['discount'], 0, ',', '.') ?>đ</span>
-                            </div>
-                        <?php endif; ?>
+                        <div class="summary-row" id="cartDiscountRow" style="color: #10b981; display: <?= (isset($data['discount']) && $data['discount'] > 0) ? 'flex' : 'none' ?>;">
+                            <span>Giảm giá:</span>
+                            <span id="cartDiscount">-<?= number_format($data['discount'] ?? 0, 0, ',', '.') ?>đ</span>
+                        </div>
 
                         <div class="summary-divider"></div>
 
+                        <?php $cartShippingFee = $data['total'] >= 500000 ? 0 : 30000; ?>
                         <div class="summary-total">
                             <span>Tổng cộng:</span>
-                            <span class="total-price"><?= number_format($data['total'], 0, ',', '.') ?>đ</span>
+                            <span class="total-price"><?= number_format(max(0, $data['total'] - ($data['discount'] ?? 0)) + $cartShippingFee, 0, ',', '.') ?>đ</span>
                         </div>
 
                         <!-- Promo Code -->
@@ -689,8 +691,11 @@
 </div>
 
 <script>
-    function updateQuantity(productId, change) {
-        const qtyInput = document.getElementById(`qty-${productId}`);
+    let currentCartSubtotal = <?= (float) ($data['total'] ?? 0) ?>;
+    let currentCartDiscount = 0;
+
+    function updateQuantity(itemId, change) {
+        const qtyInput = document.getElementById(`qty-${itemId}`);
         let currentQty = parseInt(qtyInput.value);
         let newQty = currentQty + change;
 
@@ -712,7 +717,7 @@
                 'X-Requested-With': 'XMLHttpRequest'
             },
             body: JSON.stringify({
-                product_id: productId,
+                item_id: itemId,
                 quantity: newQty
             })
         })
@@ -727,7 +732,7 @@
                     qtyInput.value = newQty;
 
                     // Cập nhật tổng tiền của item
-                    if (itemTotalElement && data.data.item_total) {
+                    if (itemTotalElement && data.data.item_total !== undefined) {
                         itemTotalElement.textContent = formatCurrency(data.data.item_total) + 'đ';
                         highlightElement(itemTotalElement);
                     }
@@ -749,11 +754,11 @@
             });
     }
 
-    // Hàm xóa sản phẩm (sửa link xóa)
-    function removeItem(productId) {
+    // Hàm xóa sản phẩm theo cart_item id
+    function removeItem(itemId) {
         if (!confirm('Xóa sản phẩm này khỏi giỏ hàng?')) return;
 
-        fetch(`/shop_giay/cart/remove/${productId}`, {
+        fetch(`/shop_giay/cart/remove/${itemId}`, {
             method: 'GET',
             headers: {
                 'X-Requested-With': 'XMLHttpRequest'
@@ -763,17 +768,13 @@
             .then(data => {
                 if (data.success) {
                     // Xóa row khỏi bảng
-                    const row = document.querySelector(`a[href="/shop_giay/cart/remove/${productId}"]`).closest('tr');
-                    row.remove();
+                    const row = document.querySelector(`tr.cart-item-row[data-item-id="${itemId}"]`);
+                    if (row) {
+                        row.remove();
+                    }
 
                     // Cập nhật tổng giỏ hàng
                     updateCartSummary(data.data);
-
-                    // Cập nhật số lượng sản phẩm trong header
-                    const cartCount = document.querySelector('.cart-count span');
-                    if (cartCount) {
-                        cartCount.textContent = data.data.item_count;
-                    }
 
                     // Kiểm tra nếu giỏ hàng trống
                     if (data.data.item_count === 0) {
@@ -792,25 +793,45 @@
     }
 
     function updateCartSummary(data) {
+        if (data.subtotal !== undefined) {
+            currentCartSubtotal = parseFloat(data.subtotal) || 0;
+        }
+        const shippingFee = currentCartSubtotal >= 500000 || currentCartSubtotal === 0 ? 0 : 30000;
+        const effectiveDiscount = Math.min(currentCartDiscount, currentCartSubtotal);
+        const grandTotal = Math.max(0, currentCartSubtotal - effectiveDiscount) + shippingFee;
+
         // Cập nhật tổng tạm tính
-        const subtotalElement = document.querySelector('.summary-row:first-child span:last-child');
-        if (subtotalElement && data.subtotal) {
-            subtotalElement.textContent = formatCurrency(data.subtotal) + 'đ';
+        const subtotalElement = document.getElementById('cartSubtotal');
+        if (subtotalElement) {
+            subtotalElement.textContent = formatCurrency(currentCartSubtotal) + 'đ';
             highlightElement(subtotalElement);
+        }
+
+        // Cập nhật phí vận chuyển
+        const shippingElement = document.getElementById('cartShipping');
+        if (shippingElement) {
+            shippingElement.textContent = shippingFee === 0 ? 'Miễn phí' : formatCurrency(shippingFee) + 'đ';
+            shippingElement.className = shippingFee === 0 ? 'text-success' : '';
         }
 
         // Cập nhật tổng cộng
         const totalElement = document.querySelector('.total-price');
-        if (totalElement && data.total) {
-            totalElement.textContent = formatCurrency(data.total) + 'đ';
+        if (totalElement) {
+            totalElement.textContent = formatCurrency(grandTotal) + 'đ';
             highlightElement(totalElement);
         }
 
-        // Cập nhật số lượng sản phẩm trong header
-        const cartCount = document.querySelector('.cart-count span');
-        if (cartCount && data.item_count) {
-            cartCount.textContent = data.item_count;
-            highlightElement(cartCount);
+        // Cập nhật số lượng dòng sản phẩm trên trang giỏ hàng
+        const pageCartCount = document.querySelector('.cart-header .cart-count span');
+        if (pageCartCount && data.item_count !== undefined) {
+            pageCartCount.textContent = data.item_count;
+            highlightElement(pageCartCount);
+        }
+
+        // Cập nhật badge giỏ hàng trên header
+        const headerBadge = document.querySelector('.header .cart-count');
+        if (headerBadge && data.cart_badge_count !== undefined) {
+            headerBadge.textContent = data.cart_badge_count;
         }
     }
 
@@ -856,7 +877,7 @@
     }
 
     function applyPromo() {
-        const promoCode = document.getElementById('promoCode').value;
+        const promoCode = document.getElementById('promoCode').value.trim();
         if (!promoCode) {
             alert('Vui lòng nhập mã giảm giá');
             return;
@@ -868,13 +889,20 @@
                 'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            body: JSON.stringify({ code: promoCode, total: <?= $data['total'] ?> })
+            body: JSON.stringify({ code: promoCode, total: currentCartSubtotal })
         })
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    showNotification('Áp dụng mã giảm giá thành công!', 'success');
-                    setTimeout(() => location.reload(), 1000);
+                    currentCartDiscount = parseFloat(data.discount_amount) || 0;
+                    const discountRow = document.getElementById('cartDiscountRow');
+                    const discountEl = document.getElementById('cartDiscount');
+                    if (discountRow && discountEl) {
+                        discountRow.style.display = 'flex';
+                        discountEl.textContent = '-' + formatCurrency(currentCartDiscount) + 'đ';
+                    }
+                    updateCartSummary({ subtotal: currentCartSubtotal });
+                    showNotification('Áp dụng mã giảm giá thành công! Nhập lại mã này ở bước thanh toán để sử dụng.', 'success');
                 } else {
                     showNotification(data.message || 'Mã giảm giá không hợp lệ', 'error');
                 }

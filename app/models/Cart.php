@@ -53,7 +53,7 @@ class Cart extends Model
     public function getItems($cartId)
     {
         $sql = "SELECT ci.*, p.name, p.slug, pv.size, pv.color, pv.sale_price as price,
-                       pi.image_url as primary_image
+                       pv.stock_quantity, pi.image_url as primary_image
                 FROM {$this->itemsTable} ci
                 JOIN products p ON ci.product_id = p.id
                 JOIN product_variants pv ON ci.variant_id = pv.id
@@ -67,11 +67,13 @@ class Cart extends Model
         // Đảm bảo đường dẫn tuyệt đối cho ảnh
         foreach ($items as &$item) {
             if ($item['primary_image']) {
-                $imgUrl = ltrim($item['primary_image'], '/');
-                if (strpos($imgUrl, 'shop_giay_admin') !== false) {
-                    $item['primary_image'] = '/' . $imgUrl;
-                } else {
-                    $item['primary_image'] = '/shop_giay_admin/' . $imgUrl;
+                if (!preg_match('#^https?://#i', $item['primary_image']) && strpos($item['primary_image'], '/shop_giay/') !== 0) {
+                    $imgUrl = ltrim($item['primary_image'], '/');
+                    if (strpos($imgUrl, 'shop_giay_admin') !== false) {
+                        $item['primary_image'] = '/' . $imgUrl;
+                    } else {
+                        $item['primary_image'] = '/shop_giay_admin/' . $imgUrl;
+                    }
                 }
             } else {
                 $item['primary_image'] = '/shop_giay/public/images/no-image.png';
@@ -94,6 +96,30 @@ class Cart extends Model
         return $result['total'] ?? 0;
     }
 
+    public function getItemById($cartId, $itemId)
+    {
+        $stmt = $this->db->prepare("SELECT ci.*, pv.sale_price as price, pv.stock_quantity
+                                    FROM {$this->itemsTable} ci
+                                    JOIN product_variants pv ON ci.variant_id = pv.id
+                                    WHERE ci.cart_id = ? AND ci.id = ?");
+        $stmt->execute([$cartId, $itemId]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function getItemCount($cartId)
+    {
+        $stmt = $this->db->prepare("SELECT COALESCE(SUM(quantity), 0) FROM {$this->itemsTable} WHERE cart_id = ?");
+        $stmt->execute([$cartId]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function updateItemById($cartId, $itemId, $quantity)
+    {
+        $stmt = $this->db->prepare("UPDATE {$this->itemsTable} SET quantity = ? 
+                                    WHERE cart_id = ? AND id = ?");
+        return $stmt->execute([$quantity, $cartId, $itemId]);
+    }
+
     public function updateItem($cartId, $productId, $quantity)
     {
         $stmt = $this->db->prepare("UPDATE {$this->itemsTable} SET quantity = ? 
@@ -101,10 +127,41 @@ class Cart extends Model
         return $stmt->execute([$quantity, $cartId, $productId]);
     }
 
+    public function removeItemById($cartId, $itemId)
+    {
+        $stmt = $this->db->prepare("DELETE FROM {$this->itemsTable} WHERE cart_id = ? AND id = ?");
+        return $stmt->execute([$cartId, $itemId]);
+    }
+
     public function removeItem($cartId, $productId)
     {
         $stmt = $this->db->prepare("DELETE FROM {$this->itemsTable} WHERE cart_id = ? AND product_id = ?");
         return $stmt->execute([$cartId, $productId]);
+    }
+
+    public function mergeGuestCart($sessionId, $userId)
+    {
+        if (empty($sessionId) || empty($userId)) {
+            return;
+        }
+        $stmt = $this->db->prepare("SELECT id FROM {$this->table} WHERE session_id = ? AND user_id IS NULL");
+        $stmt->execute([$sessionId]);
+        $guestCart = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$guestCart) {
+            return;
+        }
+
+        $userCartId = $this->getOrCreateCart($userId, $sessionId);
+        $itemsStmt = $this->db->prepare("SELECT product_id, variant_id, quantity FROM {$this->itemsTable} WHERE cart_id = ?");
+        $itemsStmt->execute([$guestCart['id']]);
+        $guestItems = $itemsStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($guestItems as $item) {
+            $this->addItem($userCartId, $item['product_id'], $item['quantity'], $item['variant_id']);
+        }
+
+        $delCart = $this->db->prepare("DELETE FROM {$this->table} WHERE id = ?");
+        $delCart->execute([$guestCart['id']]);
     }
 
     public function clearCart($cartId)

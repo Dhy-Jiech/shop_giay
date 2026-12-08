@@ -533,7 +533,7 @@
 
             <form id="checkoutForm" method="POST" action="/shop_giay/order/checkout">
                 <!-- Giữ loại checkout (buy_now hoặc cart) -->
-                <input type="hidden" name="checkout_type" value="<?= htmlspecialchars($_GET['type'] ?? 'cart') ?>">
+                <input type="hidden" name="checkout_type" value="<?= !empty($isBuyNow) ? 'buy_now' : 'cart' ?>">
                 <!-- Thông tin người nhận -->
                 <div class="form-section">
                     <h3 class="section-title">
@@ -664,13 +664,14 @@
             <div id="qrSection" class="qr-section">
                 <h3 style="margin-bottom: 1rem;">Quét mã QR để thanh toán</h3>
 
+                <?php $initialShipping = ($total ?? 0) >= 500000 ? 0 : 30000; $initialFinalTotal = ($total ?? 0) + $initialShipping; ?>
                 <div class="qr-code">
-                    <img src="/shop_giay/public/images/qr-payment.png" alt="QR Code"
-                        onerror="this.src='https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=DO<?= time() ?>-<?= $total ?>'">
+                    <img id="qrCodeImg" src="/shop_giay/public/images/qr-payment.png" alt="QR Code"
+                        onerror="this.src='https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=DO<?= time() ?>-<?= $initialFinalTotal ?>'">
                 </div>
 
-                <div class="qr-amount">
-                    <?= number_format($finalTotal ?? $total, 0, ',', '.') ?>đ
+                <div class="qr-amount" id="qrAmountDisplay">
+                    <?= number_format($initialFinalTotal, 0, ',', '.') ?>đ
                 </div>
 
                 <div class="qr-note">
@@ -717,9 +718,9 @@
                                 <img src="<?= htmlspecialchars(
                                     $item['primary_image'] ?? // Ưu tiên primary_image
                                     $item['image'] ??        // Fallback sang image
-                                    '/public/images/no-image.png' // Fallback cuối cùng
+                                    '/shop_giay/public/images/no-image.png' // Fallback cuối cùng
                                 ) ?>" alt="<?= htmlspecialchars($item['name']) ?>"
-                                    onerror="this.src='/public/images/no-image.png'">
+                                    onerror="this.src='/shop_giay/public/images/no-image.png'">
                             </div>
                             <div class="item-details">
                                 <div class="item-name"><?= htmlspecialchars($item['name']) ?></div>
@@ -828,7 +829,9 @@
         e.preventDefault();
 
         if (paymentMethod === 'QR') {
-            selectPayment('QR'); // Hiển thị khung QR
+            document.querySelector('.checkout-form > form').style.display = 'none';
+            document.getElementById('qrSection').classList.add('active');
+            document.getElementById('submitBtn').style.display = 'none';
             return;
         }
 
@@ -887,15 +890,10 @@
 
         document.getElementById('payment_' + method.toLowerCase()).checked = true;
 
-        if (method === 'QR') {
-            document.querySelector('.checkout-form > form').style.display = 'none';
-            document.getElementById('qrSection').classList.add('active');
-            document.getElementById('submitBtn').style.display = 'none';
-        } else {
-            document.querySelector('.checkout-form > form').style.display = 'block';
-            document.getElementById('qrSection').classList.remove('active');
-            document.getElementById('submitBtn').style.display = 'block';
-        }
+        // Giữ form hiển thị để khách điền thông tin & mã khuyến mãi; chỉ chuyển sang màn hình QR khi bấm Xác nhận đặt hàng
+        document.querySelector('.checkout-form > form').style.display = 'block';
+        document.getElementById('qrSection').classList.remove('active');
+        document.getElementById('submitBtn').style.display = 'block';
     }
 
     function cancelQR() {
@@ -941,8 +939,13 @@
                     document.getElementById('discountAmount').textContent = new Intl.NumberFormat('vi-VN').format(discount);
 
                     const shipping = subtotal >= 500000 ? 0 : 30000;
-                    const finalTotal = subtotal - discount + shipping;
-                    document.getElementById('finalTotal').textContent = new Intl.NumberFormat('vi-VN').format(finalTotal) + 'đ';
+                    const finalTotal = Math.max(0, subtotal - discount) + shipping;
+                    const formattedFinal = new Intl.NumberFormat('vi-VN').format(finalTotal) + 'đ';
+                    document.getElementById('finalTotal').textContent = formattedFinal;
+                    const qrAmountEl = document.getElementById('qrAmountDisplay');
+                    if (qrAmountEl) {
+                        qrAmountEl.textContent = formattedFinal;
+                    }
 
                     messageDiv.className = 'promo-message success';
                     messageDiv.innerHTML = '<i class="fas fa-check-circle"></i> Áp dụng mã thành công!';

@@ -109,15 +109,19 @@ class Customer extends Model
         }
         if (isset($data['email'])) {
             $fields[] = "email = ?";
-            $values[] = $data['email'];
+            $values[] = trim($data['email']) !== '' ? trim($data['email']) : null;
         }
         if (isset($data['phone'])) {
             $fields[] = "phone = ?";
-            $values[] = $data['phone'];
+            $values[] = trim($data['phone']) !== '' ? trim($data['phone']) : null;
         }
         if (isset($data['address'])) {
             $fields[] = "address = ?";
             $values[] = $data['address'];
+        }
+        if (isset($data['password'])) {
+            $fields[] = "password = ?";
+            $values[] = $data['password'];
         }
         if (isset($data['tier_id'])) {
             $fields[] = "tier_id = ?";

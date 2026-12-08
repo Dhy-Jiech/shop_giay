@@ -12,27 +12,22 @@ class AiController extends Controller {
         
         try {
             $input = json_decode(file_get_contents('php://input'), true);
-            $userMessage = $input['message'] ?? '';
+            $userMessage = is_array($input) ? trim($input['message'] ?? '') : '';
 
             if (empty($userMessage)) {
                 echo json_encode(['reply' => 'Chào bạn! ĐỚ Store có thể giúp gì cho bạn?']);
                 return;
             }
 
-            $apiKey = "AIzaSyAyfLiVJ2Ukmtf1E_foFBi9sCXKNI54ndU"; 
+            $apiKey = getenv('GEMINI_API_KEY') ?: "AIzaSyAyfLiVJ2Ukmtf1E_foFBi9sCXKNI54ndU"; 
             $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=" . $apiKey;
 
             $productListString = "";
             if ($this->productModel) {
                 $products = $this->productModel->getAll(); 
                 foreach($products as $p) {
-                    /**
-                     * SỬA LỖI TẠI ĐÂY: 
-                     * Lấy cột 'slug' thay vì 'id' để khớp với hàm detail($slug) trong ProductController
-                     *
-                     */
                     $slug = $p['slug'] ?? ''; 
-                    $productUrl = "index.php?url=product/detail/" . $slug;
+                    $productUrl = "/shop_giay/product/detail/" . rawurlencode($slug);
                     
                     $productListString .= "- {$p['name']}: " . number_format($p['price']) . "đ. <a href='{$productUrl}' style='color: #d32f2f; font-weight: bold;'>[Xem chi tiết]</a>\n";
                 }
@@ -54,17 +49,26 @@ class AiController extends Controller {
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
             curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 20);
             
             $response = curl_exec($ch);
+            $curlError = curl_error($ch);
             curl_close($ch);
 
+            if ($response === false) {
+                error_log("AiController cURL error: " . $curlError);
+                echo json_encode(['reply' => 'Không thể kết nối đến trợ lý AI lúc này. Vui lòng thử lại sau.']);
+                exit;
+            }
+
             $result = json_decode($response, true);
-            $aiResponse = $result['candidates'][0]['content']['parts'][0]['text'] ?? "Hệ thống AI đang bận.";
+            $aiResponse = $result['candidates'][0]['content']['parts'][0]['text'] ?? "Hệ thống AI đang bận, vui lòng thử lại sau.";
 
             echo json_encode(['reply' => nl2br(trim($aiResponse))]);
 
         } catch (Exception $e) {
-echo json_encode(['reply' => 'Lỗi kết nối: ' . $e->getMessage()]);
+            error_log("AiController exception: " . $e->getMessage());
+            echo json_encode(['reply' => 'Lỗi kết nối: ' . $e->getMessage()]);
         }
         exit; 
     }

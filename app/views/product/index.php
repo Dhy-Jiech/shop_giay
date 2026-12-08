@@ -810,7 +810,7 @@
                     <!-- Product Image -->
                     <div class="product-image-wrapper">
                 <a href="/shop_giay/product/detail/<?= $product['slug'] ?>" class="product-link">
-                    <img src="<?= htmlspecialchars($product['primary_image'] ?? '/public/images/no-image.png') ?>" 
+                    <img src="<?= htmlspecialchars($product['primary_image'] ?? '/shop_giay/public/images/no-image.png') ?>" 
                          alt="<?= htmlspecialchars($product['name']) ?>"
                          class="product-image front">
                     <?php if (!empty($product['hover_image'])): ?>

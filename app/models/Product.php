@@ -19,7 +19,8 @@ class Product extends Model
                 LIMIT ?";
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([$limit]);
+        $stmt->bindValue(1, (int) $limit, PDO::PARAM_INT);
+        $stmt->execute();
         $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
         return $this->attachPrimaryImages($products);
     }
@@ -232,6 +233,9 @@ class Product extends Model
         $image = $stmt->fetchColumn();
 
         if ($image) {
+            if (preg_match('#^https?://#i', $image) || strpos($image, '/shop_giay/') === 0) {
+                return $image;
+            }
             $image = ltrim($image, '/');
             // Nếu đã có shop_giay_admin trong database thì không nối thêm
             if (strpos($image, 'shop_giay_admin') !== false) {
@@ -265,6 +269,9 @@ class Product extends Model
 
         // Gắn thêm tiền tố /shop_giay_admin/ cho tất cả ảnh nếu chưa có
         foreach ($images as &$img) {
+            if (preg_match('#^https?://#i', $img['image_url']) || strpos($img['image_url'], '/shop_giay/') === 0) {
+                continue;
+            }
             $url = ltrim($img['image_url'], '/');
             if (strpos($url, 'shop_giay_admin') !== false) {
                 $img['image_url'] = '/' . $url;

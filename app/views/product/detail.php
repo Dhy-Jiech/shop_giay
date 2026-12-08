@@ -443,6 +443,16 @@
 
 <div class="product-detail-page">
     <div class="container">
+        <?php if (!empty($_SESSION['error'])): ?>
+            <div style="background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; padding: 12px 16px; border-radius: 10px; margin-bottom: 1rem;">
+                <i class="fas fa-exclamation-circle"></i> <?= htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?>
+            </div>
+        <?php endif; ?>
+        <?php if (!empty($_SESSION['success'])): ?>
+            <div style="background: #d4edda; color: #155724; border: 1px solid #c3e6cb; padding: 12px 16px; border-radius: 10px; margin-bottom: 1rem;">
+                <i class="fas fa-check-circle"></i> <?= htmlspecialchars($_SESSION['success']); unset($_SESSION['success']); ?>
+            </div>
+        <?php endif; ?>
         <!-- Breadcrumb -->
         <div style="margin-bottom: 1.5rem;">
             <a href="/shop_giay/home/index" style="color: #666; text-decoration: none;">Trang chủ</a>
@@ -458,7 +468,7 @@
                 <!-- Gallery Column -->
                 <div class="col-md-6" style="padding: 2rem;">
                     <?php 
-                        $primaryImg = 'public/images/default-shoe.jpg';
+                        $primaryImg = '/shop_giay/public/images/no-image.png';
                         if(!empty($product['images'])) {
                             foreach($product['images'] as $img) {
                                 if($img['is_primary']) {
@@ -466,7 +476,7 @@
                                     break;
                                 }
                             }
-                            if($primaryImg == 'public/images/default-shoe.jpg') {
+                            if($primaryImg == '/shop_giay/public/images/no-image.png') {
                                 $primaryImg = $product['images'][0]['image_url'];
                             }
                         }
@@ -874,10 +884,6 @@
         </div>
     </div>
 </div>
-    </form>
-</div>
-    </div>
-</div>
 
 <script>
 let currentVariant = null;
@@ -896,6 +902,10 @@ function changeImage(element, imgSrc) {
 
 // Hàm thay đổi số lượng
 function changeQty(val) {
+    if (!currentVariant) {
+        alert('Vui lòng chọn size sản phẩm trước!');
+        return;
+    }
     const qtyInput = document.getElementById('qty');
     let current = parseInt(qtyInput.value);
     let newVal = current + val;
@@ -989,10 +999,10 @@ function addToCart() {
     document.getElementById('addToCartForm').submit();
 }
 
-// Auto-select first variant on page load
+// Auto-select first available (in-stock) variant on page load
 document.addEventListener('DOMContentLoaded', function() {
-    const firstVariant = document.querySelector('input[name="variant_id"]');
-    if (firstVariant && !firstVariant.disabled) {
+    const firstVariant = document.querySelector('input[name="variant_id"]:not(:disabled)');
+    if (firstVariant) {
         firstVariant.checked = true;
         updateVariantInfo(firstVariant);
     }

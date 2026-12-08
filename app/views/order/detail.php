@@ -22,7 +22,7 @@
                 </div>
                 <?php if (isset($error)): ?>
                     <div class="track-error">
-                        <i class="fas fa-exclamation-circle"></i> <?= $error ?>
+                        <i class="fas fa-exclamation-circle"></i> <?= htmlspecialchars($error) ?>
                     </div>
                 <?php endif; ?>
             </form>
@@ -34,7 +34,7 @@
                 <div class="stepper-header">
                     <div class="order-id-info">
                         <span class="label">Mã đơn hàng:</span>
-                        <span class="value"><?= $order['order_code'] ?></span>
+                        <span class="value"><?= htmlspecialchars($order['order_code']) ?></span>
                     </div>
                     <div class="order-date-info">
                         <span class="label">Ngày đặt:</span>
@@ -143,8 +143,9 @@
                             <?php foreach ($order['items'] as $item): ?>
                                 <div class="product-item">
                                     <div class="product-image">
-                                        <img src="<?= htmlspecialchars($item['primary_image'] ?? '/public/images/no-image.png') ?>" 
-                                             alt="<?= htmlspecialchars($item['name']) ?>">
+                                        <img src="<?= htmlspecialchars($item['primary_image'] ?? '/shop_giay/public/images/no-image.png') ?>" 
+                                             alt="<?= htmlspecialchars($item['name']) ?>"
+                                             onerror="this.src='/shop_giay/public/images/no-image.png'">
                                     </div>
                                     <div class="product-details">
                                         <h4><?= htmlspecialchars($item['name']) ?></h4>
@@ -174,9 +175,12 @@
                                     <span>-<?= number_format($order['discount_amount'], 0, ',', '.') ?>đ</span>
                                 </div>
                             <?php endif; ?>
+                            <?php
+                            $shippingFee = max(0, (float) $order['final_amount'] - max(0, (float) $order['total_amount'] - (float) $order['discount_amount']));
+                            ?>
                             <div class="summary-row">
                                 <span>Phí vận chuyển:</span>
-                                <span>Miễn phí</span>
+                                <span><?= $shippingFee > 0 ? number_format($shippingFee, 0, ',', '.') . 'đ' : 'Miễn phí' ?></span>
                             </div>
                             <div class="summary-row grand-total">
                                 <span>Tổng thanh toán:</span>

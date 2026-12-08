@@ -64,8 +64,8 @@ class OrderController extends Controller
         $quantity = (int) ($_POST['quantity'] ?? 1);
 
         // Validate
-        if (!$variantId) {
-            $_SESSION['error'] = 'Vui lòng chọn size và màu sắc.';
+        if (!$variantId || $quantity < 1) {
+            $_SESSION['error'] = 'Vui lòng chọn size, màu sắc và số lượng hợp lệ.';
             $this->redirect('order/buyNow/' . $product['id']);
             return;
         }
@@ -103,7 +103,8 @@ class OrderController extends Controller
                 'color' => $selectedVariant['color'],
                 'price' => $selectedVariant['sale_price'],
                 'quantity' => $quantity,
-                'image' => $product['primary_image'] ?? '/public/images/no-image.png' // Đổi tên key
+                'primary_image' => $product['primary_image'] ?? '/shop_giay/public/images/no-image.png',
+                'image' => $product['primary_image'] ?? '/shop_giay/public/images/no-image.png'
             ]
         ];
 
@@ -287,12 +288,18 @@ class OrderController extends Controller
 
         $orderModel = $this->model('Order');
 
+        $allowedPaymentMethods = ['COD', 'Bank Transfer', 'Credit Card', 'QR'];
+        $paymentMethod = $_POST['payment_method'] ?? 'COD';
+        if (!in_array($paymentMethod, $allowedPaymentMethods, true)) {
+            $paymentMethod = 'COD';
+        }
+
         $data = [
             'recipient_name' => trim($_POST['recipient_name'] ?? ''),
             'recipient_phone' => trim($_POST['recipient_phone'] ?? ''),
             'shipping_address' => trim($_POST['shipping_address'] ?? ''),
             'note' => trim($_POST['note'] ?? ''),
-            'payment_method' => $_POST['payment_method'] ?? 'COD',
+            'payment_method' => $paymentMethod,
             'promo_code' => $_POST['promo_code'] ?? null
         ];
 
@@ -358,7 +365,26 @@ class OrderController extends Controller
             ]);
         }
 
-        // Xử lý mã khuyến mãi
+        // Kiểm tra tồn kho trước khi tạo đơn hàng
+        $variantModel = $this->model('ProductVariant');
+        foreach ($items as $item) {
+            $variantId = $item['variant_id'] ?? null;
+            $qty = (int) ($item['quantity'] ?? 0);
+            if ($qty < 1) {
+                return $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Số lượng sản phẩm không hợp lệ.'
+                ]);
+            }
+            if ($variantId && !$variantModel->checkStock($variantId, $qty)) {
+                return $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Sản phẩm "' . ($item['name'] ?? '') . '" không đủ số lượng tồn kho.'
+                ]);
+            }
+        }
+
+        // Xử lý mã khuyến mãi (không tăng used_count trước khi tạo đơn thành công)
         $promoCode = trim($_POST['promo_code'] ?? '');
         $discountAmount = 0;
         $promotionId = null;
@@ -369,7 +395,6 @@ class OrderController extends Controller
             if ($promoResult['success']) {
                 $discountAmount = $promoResult['discount'];
                 $promotionId = $promoResult['promo']['id'];
-                $promotionModel->incrementUsedCount($promotionId);
             }
         }
 
@@ -432,14 +457,8 @@ class OrderController extends Controller
     private function getActivePromotions()
     {
         try {
-            // Kiểm tra file Promotion.php có tồn tại không
             $promotionFile = dirname(__DIR__) . '/models/Promotion.php';
             if (!file_exists($promotionFile)) {
-                // Tạo bảng promotions nếu chưa có
-                $promotionModel = $this->model('Promotion');
-                if ($promotionModel) {
-                    $promotionModel->createTable();
-                }
                 return [];
             }
 
@@ -465,18 +484,19 @@ class OrderController extends Controller
         if ($orderCode) {
             $order = $orderModel->getByOrderCode($orderCode);
             if ($order) {
-                // Đảm bảo lấy lịch sử đơn hàng
                 if (!isset($order['history'])) {
                     $order['history'] = $orderModel->getOrderHistory($order['id']);
                 }
 
-                $this->view('order/tracking', [
+                $this->view('order/detail', [
                     'order' => $order,
+                    'orderCode' => $orderCode,
                     'title' => 'Theo dõi đơn hàng - Đớ Store'
                 ]);
                 return;
             } else {
-                $this->view('order/tracking', [
+                $this->view('order/detail', [
+                    'orderCode' => $orderCode,
                     'error' => 'Không tìm thấy đơn hàng với mã: ' . $orderCode,
                     'title' => 'Theo dõi đơn hàng - Đớ Store'
                 ]);
@@ -490,18 +510,19 @@ class OrderController extends Controller
             $order = $orderModel->getByOrderCode($code);
 
             if ($order) {
-                // Đảm bảo lấy lịch sử đơn hàng
                 if (!isset($order['history'])) {
                     $order['history'] = $orderModel->getOrderHistory($order['id']);
                 }
 
-                $this->view('order/tracking', [
+                $this->view('order/detail', [
                     'order' => $order,
+                    'orderCode' => $code,
                     'title' => 'Theo dõi đơn hàng - Đớ Store'
                 ]);
                 return;
             } else {
-                $this->view('order/tracking', [
+                $this->view('order/detail', [
+                    'orderCode' => $code,
                     'error' => 'Không tìm thấy đơn hàng với mã này.',
                     'title' => 'Theo dõi đơn hàng - Đớ Store'
                 ]);
@@ -509,7 +530,7 @@ class OrderController extends Controller
             }
         }
 
-        $this->view('order/tracking', ['title' => 'Theo dõi đơn hàng - Đớ Store']);
+        $this->view('order/detail', ['title' => 'Theo dõi đơn hàng - Đớ Store']);
     }
 
     public function history()
@@ -544,8 +565,12 @@ class OrderController extends Controller
             'title' => 'Lịch sử đơn hàng - Đớ Store'
         ]);
     }
-    public function detail($orderCode)
+    public function detail($orderCode = '')
     {
+        if (empty($orderCode)) {
+            $this->redirect('order/tracking');
+            return;
+        }
         $orderModel = $this->model('Order');
         $order = $orderModel->getByOrderCode($orderCode);
 

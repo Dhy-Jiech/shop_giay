@@ -24,7 +24,7 @@ class Controller
     public function redirect($url)
     {
         $base = '/shop_giay';
-        header('Location: ' . $base . '/' . $url);
+        header('Location: ' . $base . '/' . ltrim($url, '/'));
         exit();
     }
 }
